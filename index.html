@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lista della Spesa</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#1f7a4d">
+<style>
+:root{--bg:#f2f6f3;--fg:#16241d;--card:#fff;--ac:#1f7a4d;--mu:#5d6d64;--ln:#d5e0d9}
+:root[data-th=dark]{--bg:#0f1713;--fg:#e4eee8;--card:#18231d;--ac:#4fc07f;--mu:#8da396;--ln:#2a3a31;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:80px}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--ac);color:#fff;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}header button{background:#ffffff26;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:14px}
+nav{display:flex;background:var(--card);border-bottom:1px solid var(--ln)}nav button{flex:1;padding:12px 4px;border:0;background:none;color:var(--mu);font-size:15px;border-bottom:3px solid transparent}
+nav button.on{color:var(--ac);border-color:var(--ac);font-weight:600}
+main{max-width:720px;margin:0 auto;padding:12px}
+.bar{display:grid;gap:8px;margin-bottom:10px}input,select{font:inherit;padding:9px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--fg);width:100%}
+details{background:var(--card);border:1px solid var(--ln);border-radius:10px;margin-bottom:8px}
+summary{padding:12px;font-weight:600;cursor:pointer}summary i{font-style:normal;color:var(--mu);font-weight:400;margin-left:6px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--ln)}
+.row input{width:auto}.n{flex:1}.ck{text-decoration:line-through;color:var(--mu)}
+.tag{font-size:13px;color:var(--mu)}.row button{border:0;background:none;font-size:18px;padding:4px}
+.add,.done{display:block;width:100%;padding:12px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:600 16px system-ui;margin:0 0 10px}
+.done{margin-top:14px}.mu{color:var(--mu);text-align:center;padding:20px}
+dialog{border:1px solid var(--ln);border-radius:12px;background:var(--card);color:var(--fg);width:min(92vw,380px)}
+dialog form{display:grid;gap:10px}dialog h3{margin:0}dialog button{padding:10px;border-radius:8px;border:1px solid var(--ln);background:none;color:var(--fg);font:inherit}
+dialog button[value=ok],dialog button[value=a]{background:var(--ac);color:#fff;border:0}
+</style></head><body>
+<header><h1>🛒 Lista della Spesa</h1><button id="sync">☁ Accedi</button><button id="th"></button></header>
+<nav><button data-t="lista">Lista</button><button data-t="inv">Inventario</button><button data-t="negozi">Negozi</button></nav>
+<main id="view"></main><dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script src="https://accounts.google.com/gsi/client" async onload="init()"></script>
+<script src="https://apis.google.com/js/api.js" async></script>
+<script>
+const $=s=>document.querySelector(s),LS=localStorage,CFG=window.CONFIG||{};
+const PL={dispensa:'Dispensa (alimenti)',ripostiglio:'Ripostiglio (prodotti casa)',frigo:'Frigorifero (formaggi, salumi…)',congelatore:'Congelatore (surgelati)'};
+let S=JSON.parse(LS.s||'{"products":[],"stores":[]}'),tab='lista',q='',fs='',fp='',op=new Set(),tok,tc,fid=LS.fid,tm;
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const live=a=>S[a].filter(x=>!x.del),by=(a,b)=>a.name.localeCompare(b.name);
+const sname=id=>(S.stores.find(s=>s.id==id&&!s.del)||{}).name||'— nessun negozio';
+const opt=(o,v)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k==v?'selected':''}>${l}</option>`).join('');
+const sel=a=>live(a).sort(by).map(x=>[x.id,esc(x.name)]);
+function save(){LS.s=JSON.stringify(S);clearTimeout(tm);tm=setTimeout(sync,2500)}
+function upd(a,id,p){let o=S[a].find(x=>x.id==id);if(!o){o={id:uid(),missing:false,checked:false};S[a].push(o)}Object.assign(o,p,{t:Date.now()});save();render()}
+function del(a,id){if(confirm('Eliminare questa voce?'))upd(a,id,{del:1})}
+const ok=p=>(!q||(p.name+' '+sname(p.store)).toLowerCase().includes(q))&&(!fs||p.store==fs)&&(!fp||p.id==fp);
+function bar(){const o=(l,v,a)=>`<option value="">${l}</option>`+sel(a).map(([i,n])=>`<option value="${i}" ${v==i?'selected':''}>${n}</option>`).join('');
+return `<div class=bar><input id=q placeholder="Cerca per parola o frase…" value="${esc(q)}"><select id=fs>${o('Tutti i supermercati e mercati',fs,'stores')}</select><select id=fp>${o('Tutti i prodotti',fp,'products')}</select></div>`}
+function rows(){
+if(tab=='negozi')return live('stores').sort(by).map(s=>`<div class=row><b class=n>${esc(s.name)}</b><span class=tag>${s.kind}</span><button onclick="edit('stores','${s.id}')">✎</button><button onclick="del('stores','${s.id}')">🗑</button></div>`).join('')||'<p class=mu>Nessun negozio. Aggiungi il primo supermercato o mercato.</p>';
+const L=tab=='lista',h=Object.keys(PL).map(k=>{const a=live('products').filter(p=>p.place==k&&ok(p)&&(!L||p.missing)).sort(by);if(L&&!a.length)return'';
+const key=tab+k,o=(q||fs||fp||op.has(key))?'open':'';
+return `<details ${o} ontoggle="this.open?op.add('${key}'):op.delete('${key}')"><summary>${PL[k]}<i>${a.length}</i></summary>`+a.map(p=>L?
+`<label class=row><input type=checkbox ${p.checked?'checked':''} onchange="upd('products','${p.id}',{checked:this.checked})"><span class="n ${p.checked?'ck':''}">${esc(p.name)}</span><span class=tag>${esc(sname(p.store))}</span><button onclick="edit('products','${p.id}')">✎</button></label>`:
+`<div class=row><label><input type=checkbox ${p.missing?'checked':''} onchange="upd('products','${p.id}',{missing:this.checked,checked:false})"> Manca</label><span class=n>${esc(p.name)}</span><span class=tag>${esc(sname(p.store))}</span><button onclick="edit('products','${p.id}')">✎</button><button onclick="del('products','${p.id}')">🗑</button></div>`).join('')+'</details>'}).join('');
+return h||(L?'<p class=mu>Lista vuota. In Inventario attiva “Manca” sui prodotti da comprare.</p>':'')}
+function render(){
+$('#view').innerHTML=(tab=='lista'||tab=='inv'?bar():'')+(tab!='lista'?`<button class=add onclick="edit('${tab=='inv'?'products':'stores'}')">＋ ${tab=='inv'?'Nuovo prodotto':'Nuovo supermercato o mercato'}</button>`:'')+`<div id=res>${rows()}</div>`+(tab=='lista'?'<button class=done onclick="done()">✔ Fine spesa: svuota i spuntati e riponi</button>':'');
+document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+const r=()=>$('#res').innerHTML=rows();
+if($('#q')){$('#q').oninput=e=>{q=e.target.value.toLowerCase();r()};$('#fs').onchange=e=>{fs=e.target.value;r()};$('#fp').onchange=e=>{fp=e.target.value;r()}}}
+function edit(a,id){const o=S[a].find(x=>x.id==id)||{},P=a=='products',d=$('#dlg');
+d.innerHTML=`<form method=dialog><h3>${id?'Modifica':'Nuova voce'}</h3><input name=name placeholder="Nome" required value="${esc(o.name||'')}">`+(P?`<select name=place>${opt(PL,o.place||'dispensa')}</select><select name=store required><option value="">Scegli il supermercato o mercato…</option>${sel('stores').map(([i,n])=>`<option value="${i}" ${o.store==i?'selected':''}>${n}</option>`).join('')}</select>`:`<select name=kind>${opt({supermercato:'Supermercato',mercato:'Mercato'},o.kind||'supermercato')}</select>`)+`<button value=ok>Salva</button><button value=x formnovalidate>Annulla</button></form>`;
+d.querySelector('form').onsubmit=e=>{if(e.submitter.value=='ok')upd(a,id,Object.fromEntries(new FormData(e.target)))};d.showModal()}
+function done(){const c=live('products').filter(p=>p.missing&&p.checked);if(!c.length)return alert('Nessun prodotto spuntato.');
+const g={};c.forEach(p=>(g[p.place]=g[p.place]||[]).push(p.name));
+if(confirm('Tolgo dalla lista i prodotti spuntati. Da riporre in:\n\n'+Object.entries(g).map(([k,v])=>PL[k]+': '+v.join(', ')).join('\n')))c.forEach(p=>upd('products',p.id,{missing:false,checked:false}))}
+/* Tema */
+function theme(n){if(n)LS.th=n;const t=LS.th||'auto';document.documentElement.dataset.th=t=='auto'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):t;$('#th').textContent={auto:'◐ Auto',light:'☀ Chiaro',dark:'🌙 Scuro'}[t]}
+$('#th').onclick=()=>theme({auto:'light',light:'dark',dark:'auto'}[LS.th||'auto']);matchMedia('(prefers-color-scheme:dark)').onchange=()=>theme();
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+/* Sincronizzazione Google Drive */
+const st=t=>$('#sync').textContent=t;
+function init(){if(!CFG.CLIENT_ID||CFG.CLIENT_ID.startsWith('INSERISCI'))return st('☁ Non configurato');
+tc=google.accounts.oauth2.initTokenClient({client_id:CFG.CLIENT_ID,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r.access_token){tok=r.access_token;LS.signed=1;sync()}},error_callback:()=>{}});
+if(LS.signed)tc.requestAccessToken({prompt:''})}
+$('#sync').onclick=()=>tok?sync():tc?tc.requestAccessToken({prompt:LS.signed?'':'consent'}):alert('Inserisci le credenziali Google in config.js (vedi LEGGIMI.md).');
+async function g(u,o={}){const r=await fetch(u,{...o,headers:{Authorization:'Bearer '+tok,...o.headers}});if(r.status==401){tok=null;st('☁ Accedi');throw 0}if(!r.ok)throw new Error(r.status);return r}
+function merge(R){for(const a of['products','stores']){const m=new Map(S[a].map(x=>[x.id,x]));for(const r of R[a]||[]){const l=m.get(r.id);if(!l||r.t>l.t)m.set(r.id,r)}S[a]=[...m.values()]}}
+async function sync(){if(!tok)return;if(!fid)return choose();
+try{st('☁ Sincronizzo…');const T=await(await g(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`)).text();merge(T.trim()?JSON.parse(T):{});LS.s=JSON.stringify(S);render();
+await g(`https://www.googleapis.com/upload/drive/v3/files/${fid}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
+st('☁ Sincronizzato '+new Date().toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'}))}catch(e){if(e)st('☁ Errore: riprova')}}
+function choose(){const d=$('#dlg');d.innerHTML='<form method=dialog><h3>File su Drive</h3><p>Sei il primo della famiglia a configurare l’app?</p><button value=a>Crea il file della lista</button><button value=b>Scegli il file condiviso</button><button value=x>Annulla</button></form>';
+d.querySelector('form').onsubmit=e=>{const v=e.submitter.value;if(v=='a')create();if(v=='b')pick()};d.showModal()}
+async function create(){const r=await(await g('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'lista-spesa.json',mimeType:'application/json'})})).json();fid=LS.fid=r.id;sync()}
+function pick(){gapi.load('picker',()=>new google.picker.PickerBuilder().addView(new google.picker.View(google.picker.ViewId.DOCS).setMimeTypes('application/json')).setOAuthToken(tok).setDeveloperKey(CFG.API_KEY).setAppId(CFG.APP_ID).setCallback(d=>{if(d.action=='picked'){fid=LS.fid=d.docs[0].id;sync()}}).build().setVisible(true))}
+setInterval(()=>{if(tok&&!document.hidden)sync()},60000);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+theme();render();
+</script></body></html>
