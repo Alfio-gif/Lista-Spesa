@@ -55,7 +55,7 @@ function upd(a,id,p){let o=S[a].find(x=>x.id==id);if(!o){o={id:uid(),missing:fal
 function del(a,id){if(!confirm('Eliminare questa voce?'))return;if(a=='cats')S.subs.forEach(s=>{if(s.cat==id&&!s.del){s.del=1;s.t=Date.now()}});upd(a,id,{del:1})}
 const ok=p=>(!q||(p.name+' '+sname(p.store)).toLowerCase().includes(q))&&(!fs||p.store==fs)&&(!fp||p.id==fp);
 function bar(){const o=(l,v,a)=>`<option value="">${l}</option>`+sel(a).map(([i,n])=>`<option value="${i}" ${v==i?'selected':''}>${n}</option>`).join('');
-return `<div class=bar><input id=q placeholder="Cerca per parola o frase…" value="${esc(q)}"><select id=fs>${o('Tutti i supermercati e mercati',fs,'stores')}</select><select id=fp>${o('Tutti i prodotti',fp,'products')}</select></div>`}
+return `<div class=bar><input id=q placeholder="Cerca per parola o frase…" value="${esc(q)}"><select id=fs>${o('Tutti i negozi e mercati',fs,'stores')}</select><select id=fp>${o('Tutti i prodotti',fp,'products')}</select></div>`}
 function rows(){
 const E=(a,i,c)=>`<button onclick="edit('${a}','${i}'${c?",'"+c+"'":''})">✎</button><button onclick="del('${a}','${i}')">🗑</button>`;
 if(tab=='negozi')return live('stores').sort(by).map(s=>`<div class=row><b class=n>${esc(s.name)}</b><span class=tag>${s.kind}</span>${E('stores',s.id)}</div>`).join('')||'<p class=mu>Nessun punto vendita. Aggiungi il primo punto vendita o mercato.</p>';
@@ -78,7 +78,7 @@ const r=()=>$('#res').innerHTML=rows();
 if($('#q')){$('#q').oninput=e=>{q=e.target.value.toLowerCase();r()};$('#fs').onchange=e=>{fs=e.target.value;r()};$('#fp').onchange=e=>{fp=e.target.value;r()}}}
 function edit(a,id,pc){const o=S[a].find(x=>x.id==id)||{},d=$('#dlg'),cs=live('cats').sort(by),c0=o.cat||(cs[0]||{}).id;let f='';
 if(a=='products')f=`<select name=cat required onchange="this.form.sub.innerHTML=so(this.value,'')">${cs.map(c=>`<option value="${c.id}" ${c0==c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><select name=sub>${so(c0,o.sub)}</select><select name=store required><option value="">Scegli il negozio o mercato…</option>${sel('stores').map(([i,n])=>`<option value="${i}" ${o.store==i?'selected':''}>${n}</option>`).join('')}</select>`;
-if(a=='stores')f=`<select name=kind>${opt({puntovendita:'Punto vendita',supermercato:'Supermercato',mercato:'Mercato'},o.kind||'negozio')}</select>`;
+if(a=='stores')f=`<select name=kind>${opt({negozio:'Negozio',puntovendita:'Punto vendita',supermercato:'Supermercato',mercato:'Mercato'},o.kind||'negozio')}</select>`;
 const lb={products:'prodotto',stores:'punto vendita o mercato',cats:'categoria',subs:'sottocategoria'}[a];
 d.innerHTML=`<form method=dialog><h3>${id?'Modifica':'Aggiungi'} ${lb}</h3><input name=name placeholder="Nome" required value="${esc(o.name||'')}">${f}<button value=ok>Salva</button><button value=x formnovalidate>Annulla</button></form>`;
 d.querySelector('form').onsubmit=e=>{if(e.submitter.value=='ok')upd(a,id,{...(a=='subs'?{cat:pc||o.cat}:{}),...Object.fromEntries(new FormData(e.target))})};d.showModal()}
