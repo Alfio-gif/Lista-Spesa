@@ -16,7 +16,7 @@ header h1{font-size:18px;margin:0;flex:1}header button{background:#00000020;colo
 nav{display:flex;background:var(--card);border-bottom:1px solid var(--ln)}nav button{flex:1;padding:12px 2px;border:0;background:none;color:var(--mu);font-size:14px;border-bottom:3px solid transparent}
 nav button.on{color:var(--acd);border-color:var(--ac);font-weight:600}
 main{max-width:720px;margin:0 auto;padding:12px}
-.bar{display:grid;gap:8px;margin-bottom:10px}input,select{font:inherit;padding:9px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--fg);width:100%}
+.bar{display:grid;gap:8px;margin-bottom:10px}.done.sh{background:none;border:2px solid var(--ac);color:var(--acd);margin-top:8px}.bar .rs{padding:9px;border:1px solid var(--ln);border-radius:8px;background:none;color:var(--acd);font:600 15px system-ui}input,select{font:inherit;padding:9px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--fg);width:100%}
 details,.card{background:var(--card);border:1px solid var(--ln);border-radius:10px;margin-bottom:8px;overflow:hidden}
 summary{padding:12px;font-weight:600;cursor:pointer}summary i{font-style:normal;color:var(--mu);font-weight:400;margin-left:6px}
 .row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--ln)}.card .row:first-child{border-top:0}
@@ -31,7 +31,7 @@ dialog button[value=ok],dialog button[value=a]{background:var(--ac);color:var(--
 </style></head><body>
 <header><h1>🛒 Lista della Spesa</h1><button id="sync">☁ Accedi</button><button id="th"></button></header>
 <nav><button data-t="lista">Lista</button><button data-t="inv">Inventario</button><button data-t="cat">Categorie</button><button data-t="negozi">Negozi</button></nav>
-<main id="view"></main><footer style="text-align:center;padding:16px;font-size:13px"><a href="privacy.html" style="color:var(--mu)">Informativa sulla privacy</a></footer><dialog id="dlg"></dialog>
+<main id="view"></main><footer style="text-align:center;padding:16px;font-size:13px"><a href="#" onclick="backup();return false" style="color:var(--mu)">Scarica copia dei dati</a> · <a href="#" onclick="$('#rf').click();return false" style="color:var(--mu)">Ripristina da file</a> · <a href="privacy.html" style="color:var(--mu)">Privacy</a><input type="file" id="rf" accept=".json" hidden onchange="restore(this.files[0]);this.value=''"></footer><dialog id="dlg"></dialog>
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async onload="init()"></script>
 <script src="https://apis.google.com/js/api.js" async></script>
@@ -53,35 +53,44 @@ const so=(c,v)=>'<option value="">Nessuna sottocategoria</option>'+live('subs').
 function save(){LS.s=JSON.stringify(S);clearTimeout(tm);tm=setTimeout(sync,2500)}
 function upd(a,id,p){let o=S[a].find(x=>x.id==id);if(!o){o={id:uid(),missing:false,checked:false};S[a].push(o)}Object.assign(o,p,{t:Date.now()});save();render()}
 function del(a,id){if(!confirm('Eliminare questa voce?'))return;if(a=='cats')S.subs.forEach(s=>{if(s.cat==id&&!s.del){s.del=1;s.t=Date.now()}});upd(a,id,{del:1})}
-const ok=p=>(!q||(p.name+' '+sname(p.store)).toLowerCase().includes(q))&&(!fs||p.store==fs)&&(!fp||p.id==fp);
+const ok=p=>(!q||(p.name+' '+(p.note||'')+' '+sname(p.store)).toLowerCase().includes(q))&&(!fs||p.store==fs)&&(!fp||p.id==fp);
 function bar(){const o=(l,v,a)=>`<option value="">${l}</option>`+sel(a).map(([i,n])=>`<option value="${i}" ${v==i?'selected':''}>${n}</option>`).join('');
-return `<div class=bar><input id=q placeholder="Cerca per parola o frase…" value="${esc(q)}"><select id=fs>${o('Tutti i negozi e mercati',fs,'stores')}</select><select id=fp>${o('Tutti i prodotti',fp,'products')}</select></div>`}
+return `<div class=bar><input id=q placeholder="Cerca per parola o frase…" value="${esc(q)}"><select id=fs>${o('Tutti i negozi e mercati',fs,'stores')}</select><select id=fp>${o('Tutti i prodotti',fp,'products')}</select>${tab=='lista'?`<button class=rs onclick="grp()">Raggruppa per: ${LS.gb=='store'?'punto vendita':'categoria'} · cambia</button>`:''}<button class=rs onclick="azzera()">✕ Azzera filtri</button></div>`}
 function rows(){
 const E=(a,i,c)=>`<button onclick="edit('${a}','${i}'${c?",'"+c+"'":''})">✎</button><button onclick="del('${a}','${i}')">🗑</button>`;
 if(tab=='negozi')return live('stores').sort(by).map(s=>`<div class=row><b class=n>${esc(s.name)}</b><span class=tag>${s.kind}</span>${E('stores',s.id)}</div>`).join('')||'<p class=mu>Nessun punto vendita. Aggiungi il primo punto vendita o mercato.</p>';
 if(tab=='cat')return live('cats').sort(by).map(c=>{const ss=live('subs').filter(s=>s.cat==c.id).sort(by),key='cat'+c.id;return `<details ${op.has(key)?'open':''} ontoggle="this.open?op.add('${key}'):op.delete('${key}')"><summary>${esc(c.name)}<i>${ss.length}</i></summary><div class=row><span class=n>Categoria</span><button class=t onclick="edit('subs','','${c.id}')">＋ sottocategoria</button>${E('cats',c.id)}</div>`+ss.map(s=>`<div class="row ind"><span class=n>${esc(s.name)}</span>${E('subs',s.id)}</div>`).join('')+'</details>'}).join('')||'<p class=mu>Nessuna categoria.</p>';
-const L=tab=='lista',R=p=>L?
-`<label class=row><input type=checkbox ${p.checked?'checked':''} onchange="upd('products','${p.id}',{checked:this.checked})"><span class="n ${p.checked?'ck':''}">${esc(p.name)}</span><span class=tag>${esc(sname(p.store))}</span><button onclick="edit('products','${p.id}')">✎</button></label>`:
-`<div class=row><label><input type=checkbox ${p.missing?'checked':''} onchange="upd('products','${p.id}',{missing:this.checked,checked:false})"> Manca</label><span class=n>${esc(p.name)}</span><span class=tag>${esc(sname(p.store))}</span>${E('products',p.id)}</div>`;
+const L=tab=='lista',nm=p=>esc(p.name)+(p.note?` <span class=tag>· ${esc(p.note)}</span>`:''),tg=p=>esc(L&&LS.gb=='store'?cname(p.cat):sname(p.store)),R=p=>L?
+`<label class=row><input type=checkbox ${p.checked?'checked':''} onchange="upd('products','${p.id}',{checked:this.checked})"><span class="n ${p.checked?'ck':''}">${nm(p)}</span><span class=tag>${tg(p)}</span><button onclick="edit('products','${p.id}')">✎</button></label>`:
+`<div class=row><label><input type=checkbox ${p.missing?'checked':''} onchange="upd('products','${p.id}',{missing:this.checked,checked:false})"> Manca</label><span class=n>${nm(p)}</span><span class=tag>${tg(p)}</span>${E('products',p.id)}</div>`;
+const cr=(L||tab=='inv')&&q.trim()&&!live('products').some(p=>p.name.toLowerCase()==q.trim())?`<button class=add onclick="edit('products','','',${L})">＋ Crea “${esc(q)}”${L?' e metti in lista':''}</button>`:'';
+if(L&&LS.gb=='store'){const ls=live('stores');return cr+([...ls.sort(by),{id:'',name:'Senza punto vendita'}].map(s=>{const a=live('products').filter(p=>(s.id?p.store==s.id:!ls.some(x=>x.id==p.store))&&ok(p)&&p.missing).sort((x,y)=>cname(x.cat).localeCompare(cname(y.cat))||by(x,y));if(!a.length)return'';const key='s'+s.id,o=(q||fs||fp||op.has(key))?'open':'';return `<details ${o} ontoggle="this.open?op.add('${key}'):op.delete('${key}')"><summary>${esc(s.name)}<i>${a.length}</i></summary>${a.map(R).join('')}</details>`}).join('')||'<p class=mu>Lista vuota. In Inventario attiva “Manca” sui prodotti da comprare.</p>')}
 const lc=live('cats'),h=[...lc.sort(by),{id:'',name:'Senza categoria'}].map(c=>{
 const a=live('products').filter(p=>(c.id?p.cat==c.id:!lc.some(x=>x.id==p.cat))&&ok(p)&&(!L||p.missing)).sort(by);if(!a.length&&(L||!c.id))return'';
 const ss=live('subs').filter(s=>s.cat==c.id).sort(by),key=tab+c.id,o=(q||fs||fp||op.has(key))?'open':'';
 let inner=a.filter(p=>!ss.some(s=>s.id==p.sub)).map(R).join('');
 ss.forEach(s=>{const g=a.filter(p=>p.sub==s.id);if(g.length)inner+=`<div class=sub>${esc(s.name)}</div>`+g.map(R).join('')});
 return `<details ${o} ontoggle="this.open?op.add('${key}'):op.delete('${key}')"><summary>${esc(c.name)}<i>${a.length}</i></summary>${inner}</details>`}).join('');
-return h||(L?'<p class=mu>Lista vuota. In Inventario attiva “Manca” sui prodotti da comprare.</p>':'')}
+return cr+(h||(L?'<p class=mu>Lista vuota. In Inventario attiva “Manca” sui prodotti da comprare.</p>':''))}
 const AD={inv:['products','Nuovo prodotto'],negozi:['stores','Nuovo punto vendita o mercato'],cat:['cats','Nuova categoria']};
+function grp(){LS.gb=LS.gb=='store'?'cat':'store';render()}
+function share(){const m=live('products').filter(p=>p.missing&&!p.checked).sort(by);if(!m.length)return alert('Niente da condividere: la lista è vuota o tutto è spuntato.');const g={};m.forEach(p=>{const k=sname(p.store);(g[k]=g[k]||[]).push('• '+p.name+(p.note?' ('+p.note+')':''))});
+const t='🛒 Lista della spesa\n\n'+Object.entries(g).map(([k,v])=>k+'\n'+v.join('\n')).join('\n\n');
+navigator.share?navigator.share({text:t}).catch(()=>{}):navigator.clipboard.writeText(t).then(()=>alert('Lista copiata: incollala dove vuoi.'))}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='lista-spesa-copia-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+function restore(f){if(!f)return;f.text().then(t=>{try{merge(JSON.parse(t));save();render();alert('Dati ripristinati e uniti a quelli attuali.')}catch(e){alert('File non valido.')}})}
+function azzera(){q=fs=fp='';op.clear();render()}
 function render(){
-$('#view').innerHTML=(tab=='lista'||tab=='inv'?bar():'')+(AD[tab]?`<button class=add onclick="edit('${AD[tab][0]}')">＋ ${AD[tab][1]}</button>`:'')+`<div id=res>${rows()}</div>`+(tab=='lista'?'<button class=done onclick="done()">✔ Fine spesa: svuota i spuntati e riponi</button>':'');
+$('#view').innerHTML=(tab=='lista'||tab=='inv'?bar():'')+(AD[tab]?`<button class=add onclick="edit('${AD[tab][0]}')">＋ ${AD[tab][1]}</button>`:'')+`<div id=res>${rows()}</div>`+(tab=='lista'?'<button class=done onclick="done()">✔ Fine spesa: svuota i spuntati e riponi</button><button class="done sh" onclick="share()">📤 Condividi lista</button>':'');
 document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
 const r=()=>$('#res').innerHTML=rows();
 if($('#q')){$('#q').oninput=e=>{q=e.target.value.toLowerCase();r()};$('#fs').onchange=e=>{fs=e.target.value;r()};$('#fp').onchange=e=>{fp=e.target.value;r()}}}
-function edit(a,id,pc){const o=S[a].find(x=>x.id==id)||{},d=$('#dlg'),cs=live('cats').sort(by),c0=o.cat||(cs[0]||{}).id;let f='';
-if(a=='products')f=`<select name=cat required onchange="this.form.sub.innerHTML=so(this.value,'')">${cs.map(c=>`<option value="${c.id}" ${c0==c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><select name=sub>${so(c0,o.sub)}</select><select name=store required><option value="">Scegli il negozio o mercato…</option>${sel('stores').map(([i,n])=>`<option value="${i}" ${o.store==i?'selected':''}>${n}</option>`).join('')}</select>`;
+function edit(a,id,pc,m){const o=S[a].find(x=>x.id==id)||(m!=null?{name:q.charAt(0).toUpperCase()+q.slice(1)}:{}),d=$('#dlg'),cs=live('cats').sort(by),c0=o.cat||(cs[0]||{}).id;let f='';
+if(a=='products')f=`<select name=cat required onchange="this.form.sub.innerHTML=so(this.value,'')">${cs.map(c=>`<option value="${c.id}" ${c0==c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><select name=sub>${so(c0,o.sub)}</select><select name=store required><option value="">Scegli il negozio o mercato…</option>${sel('stores').map(([i,n])=>`<option value="${i}" ${o.store==i?'selected':''}>${n}</option>`).join('')}</select><input name=note placeholder="Quantità o note (facoltativo)" value="${esc(o.note||'')}">`;
 if(a=='stores')f=`<select name=kind>${opt({negozio:'Negozio',puntovendita:'Punto vendita',supermercato:'Supermercato',mercato:'Mercato'},o.kind||'negozio')}</select>`;
 const lb={products:'prodotto',stores:'punto vendita o mercato',cats:'categoria',subs:'sottocategoria'}[a];
 d.innerHTML=`<form method=dialog><h3>${id?'Modifica':'Aggiungi'} ${lb}</h3><input name=name placeholder="Nome" required value="${esc(o.name||'')}">${f}<button value=ok>Salva</button><button value=x formnovalidate>Annulla</button></form>`;
-d.querySelector('form').onsubmit=e=>{if(e.submitter.value=='ok')upd(a,id,{...(a=='subs'?{cat:pc||o.cat}:{}),...Object.fromEntries(new FormData(e.target))})};d.showModal()}
+d.querySelector('form').onsubmit=e=>{if(e.submitter.value=='ok')upd(a,id,{...(a=='subs'?{cat:pc||o.cat}:{}),...(m?{missing:true}:{}),...Object.fromEntries(new FormData(e.target))})};d.showModal()}
 function done(){const c=live('products').filter(p=>p.missing&&p.checked);if(!c.length)return alert('Nessun prodotto spuntato.');
 const g={};c.forEach(p=>{const k=cname(p.cat);(g[k]=g[k]||[]).push(p.name)});
 if(confirm('Tolgo dalla lista i prodotti spuntati. Da riporre in:\n\n'+Object.entries(g).map(([k,v])=>k+': '+v.join(', ')).join('\n')))c.forEach(p=>upd('products',p.id,{missing:false,checked:false}))}
